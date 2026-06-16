@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 from nbki_uploader.settings import settings
  
  
-class Base(DeclarativeBase):
-    pass
+Base = declarative_base()
  
  
 engine = create_engine(settings.database_url, pool_pre_ping=True)

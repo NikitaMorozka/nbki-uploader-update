@@ -1,7 +1,7 @@
 """add artifact paths and audit logs
 
 Revision ID: 0003_add_artifacts_and_audit
-Revises: 0002_add_ticket_paths_and_polling
+Revises: 0002_ticket_paths_poll
 Create Date: 2026-06-16
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0003_add_artifacts_and_audit"
-down_revision = "0002_add_ticket_paths_and_polling"
+down_revision = "0002_ticket_paths_poll"
 branch_labels = None
 depends_on = None
 

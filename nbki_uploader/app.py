@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
 from nbki_uploader.db import get_db
 from nbki_uploader.models import GutdfFile, UploadStatus
@@ -52,7 +53,7 @@ def _shutdown() -> None:
 
 @app.get("/health")
 def health(db: Session = Depends(get_db)) -> dict:
-    db.execute("SELECT 1")
+    db.execute(text("SELECT 1"))
     return {"status": "ok"}
 
 
@@ -203,6 +204,38 @@ class ProcessTicketResponse(BaseModel):
     xml_path: str | None
     acceptance_ok: bool | None = None
     final_status: str | None = None
+
+
+class FetchTicketRequest(BaseModel):
+    filename: str
+    ticket_no: int
+
+
+@app.post("/tickets/fetch")
+def fetch_ticket(req: FetchTicketRequest, db: Session = Depends(get_db)) -> dict:
+    if req.ticket_no not in (1, 2):
+        raise HTTPException(status_code=400, detail="ticket_no must be 1 or 2")
+    row = db.query(GutdfFile).filter(GutdfFile.filename == req.filename).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="File not found in DB")
+    source_name = row.uploaded_filename or row.filename
+    from nbki_uploader.services.tickets import TicketService
+
+    svc = TicketService()
+    ticket_name = svc.build_ticket_filename(source_name, req.ticket_no, p7m=True)
+    out_path = Path(settings.data_dir) / "tickets" / ticket_name
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    res = svc.fetch_ticket(ticket_filename=ticket_name, out_path=out_path)
+    if req.ticket_no == 1:
+        row.ticket1_file_path = str(res.saved_to) if res.saved_to else row.ticket1_file_path
+        row.ticket1_response = res.body
+    else:
+        row.ticket2_file_path = str(res.saved_to) if res.saved_to else row.ticket2_file_path
+        row.ticket2_response = res.body
+    db.add(row)
+    db.commit()
+    _audit.write(db, gutdf_file_id=row.id, action=f"fetch_ticket{req.ticket_no}", status=str(res.status_code), message=res.body)
+    return {"status_code": res.status_code, "saved_to": str(res.saved_to) if res.saved_to else None, "body": res.body}
 
 
 @app.post("/tickets/process", response_model=ProcessTicketResponse)

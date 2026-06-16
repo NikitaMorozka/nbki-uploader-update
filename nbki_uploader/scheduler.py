@@ -36,8 +36,8 @@ def poll_ticket1() -> None:
         )
         for r in rows:
             r.ticket1_last_checked_at = datetime.now(tz=timezone.utc)
-
-            ticket_name = svc.build_ticket_filename(r.filename, 1, p7m=True)
+            source_name = r.uploaded_filename or r.filename
+            ticket_name = svc.build_ticket_filename(source_name, 1, p7m=True)
             out_path = Path(settings.data_dir) / "tickets" / ticket_name
             out_path.parent.mkdir(parents=True, exist_ok=True)
             res = svc.fetch_ticket(ticket_filename=ticket_name, out_path=out_path)
@@ -86,8 +86,8 @@ def poll_ticket2() -> None:
         )
         for r in rows:
             r.ticket2_last_checked_at = datetime.now(tz=timezone.utc)
-
-            ticket_name = svc.build_ticket_filename(r.filename, 2, p7m=True)
+            source_name = r.uploaded_filename or r.filename
+            ticket_name = svc.build_ticket_filename(source_name, 2, p7m=True)
             out_path = Path(settings.data_dir) / "tickets" / ticket_name
             out_path.parent.mkdir(parents=True, exist_ok=True)
             res = svc.fetch_ticket(ticket_filename=ticket_name, out_path=out_path)

@@ -35,8 +35,8 @@
       <button id="btnBuild">Сформировать пакет (SIG+ZIP)</button>
       <button id="btnEncrypt">Зашифровать ZIP → P7M</button>
       <button id="btnSend">Отправить в НБКИ</button>
-      <button id="btnTicket1">Обработать Ticket 1</button>
-      <button id="btnTicket2">Обработать Ticket 2</button>
+      <button id="btnTicket1">Получить + обработать Ticket 1</button>
+      <button id="btnTicket2">Получить + обработать Ticket 2</button>
     </div>
 
     <div class="row">
@@ -158,6 +158,13 @@
       document.getElementById("btnTicket1").onclick = async () => {
         const filename = document.getElementById("filename").value.trim();
         if (!filename) { log("Нужен filename"); return; }
+        const rf = await fetch("/tickets/fetch", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename, ticket_no: 1})
+        });
+        const fetched = await rf.json();
+        if (fetched.status_code === 404) { log("Ticket1 еще не готов (404)"); return; }
         const r = await fetch("/tickets/process", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
@@ -171,6 +178,13 @@
       document.getElementById("btnTicket2").onclick = async () => {
         const filename = document.getElementById("filename").value.trim();
         if (!filename) { log("Нужен filename"); return; }
+        const rf = await fetch("/tickets/fetch", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename, ticket_no: 2})
+        });
+        const fetched = await rf.json();
+        if (fetched.status_code === 404) { log("Ticket2 еще не готов (404)"); return; }
         const r = await fetch("/tickets/process", {
           method: "POST",
           headers: {"Content-Type": "application/json"},

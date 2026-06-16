@@ -3,11 +3,18 @@ from __future__ import annotations
 from pathlib import Path
 
 from pydantic import AnyUrl
-from pydantic_settings import BaseSettings, SettingsConfigDict
+try:
+    # pydantic v2
+    from pydantic_settings import BaseSettings, SettingsConfigDict  # type: ignore
+except Exception:  # noqa: BLE001
+    # pydantic v1 fallback (Ubuntu apt packages)
+    from pydantic import BaseSettings  # type: ignore
+    SettingsConfigDict = None  # type: ignore
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    if SettingsConfigDict is not None:
+        model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+psycopg://nbki:nbki@localhost:5432/nbki"
 
@@ -43,6 +50,10 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
 
     log_level: str = "INFO"
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
  
  
 settings = Settings()

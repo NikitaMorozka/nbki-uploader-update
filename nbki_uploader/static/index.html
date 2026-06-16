@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>НБКИ GUTDF 7.0</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, sans-serif; margin: 24px; }
+      .row { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+      button { padding: 10px 14px; cursor: pointer; }
+      input[type="file"] { padding: 8px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+      th, td { border: 1px solid #ddd; padding: 8px; vertical-align: top; }
+      th { background: #f6f6f6; text-align: left; }
+      pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
+      .muted { color: #666; }
+    </style>
+  </head>
+  <body>
+    <h2>НБКИ: обмен GUTDF 7.0</h2>
+    <div class="muted">Загрузка XML, запуск конвейера, отправка и квитанции.</div>
+
+    <div class="row">
+      <input id="xmlFile" type="file" accept=".xml,.XML" />
+      <button id="btnUpload">Выбрать XML → Загрузить</button>
+    </div>
+
+    <div class="row">
+      <input id="filename" placeholder="Имя файла (из истории)" style="min-width: 320px; padding: 10px;" />
+      <button id="btnRefresh">Обновить историю</button>
+    </div>
+
+    <div class="row">
+      <button id="btnStub">Сформировать XML (stub)</button>
+      <button id="btnBuild">Сформировать пакет (SIG+ZIP)</button>
+      <button id="btnEncrypt">Зашифровать ZIP → P7M</button>
+      <button id="btnSend">Отправить в НБКИ</button>
+      <button id="btnTicket1">Обработать Ticket 1</button>
+      <button id="btnTicket2">Обработать Ticket 2</button>
+    </div>
+
+    <div class="row">
+      <input id="encryptedPath" placeholder="Путь к .zip.p7m/.enc (для отправки)" style="min-width: 520px; padding: 10px;" />
+    </div>
+
+    <h3>История обмена</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Имя файла</th>
+          <th>Дата</th>
+          <th>Статус отправки</th>
+          <th>Ответ</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <h3>Лог</h3>
+    <pre id="log"></pre>
+
+    <script>
+      const logEl = document.getElementById("log");
+      function log(msg) {
+        logEl.textContent = `[${new Date().toISOString()}] ${msg}\n` + logEl.textContent;
+      }
+
+      async function refresh() {
+        const r = await fetch("/files");
+        const data = await r.json();
+        const tbody = document.getElementById("rows");
+        tbody.innerHTML = "";
+        for (const row of data) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${row.id}</td>
+            <td><a href="#" data-fn="${row.filename}">${row.filename}</a></td>
+            <td>${row.created_at}</td>
+            <td>${row.upload_status}</td>
+            <td><pre>${row.upload_response ?? ""}</pre></td>
+          `;
+          tr.querySelector("a").onclick = (e) => {
+            e.preventDefault();
+            document.getElementById("filename").value = e.target.dataset.fn;
+            log("Выбрано: " + e.target.dataset.fn);
+          };
+          tbody.appendChild(tr);
+        }
+      }
+
+      document.getElementById("btnRefresh").onclick = refresh;
+
+      document.getElementById("btnStub").onclick = async () => {
+        const r = await fetch("/files/stub", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({user_id: "0001BB000001"})
+        });
+        const data = await r.json();
+        log("Stub создан: " + data.filename + " -> " + data.xml_path);
+        await refresh();
+      };
+
+      document.getElementById("btnUpload").onclick = async () => {
+        const f = document.getElementById("xmlFile").files[0];
+        if (!f) { log("Не выбран файл"); return; }
+        const fd = new FormData();
+        fd.append("file", f);
+        const r = await fetch("/files/upload-xml", { method: "POST", body: fd });
+        const data = await r.json();
+        document.getElementById("filename").value = data.filename;
+        log("Загружено: " + data.filename + " -> " + data.xml_path);
+        await refresh();
+      };
+
+      document.getElementById("btnSend").onclick = async () => {
+        const filename = document.getElementById("filename").value.trim();
+        const encrypted_path = document.getElementById("encryptedPath").value.trim();
+        if (!filename || !encrypted_path) { log("Нужны filename и encrypted_path"); return; }
+        const r = await fetch("/nbki/upload", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename, encrypted_path})
+        });
+        const data = await r.json();
+        log("Upload: ok=" + data.ok + " response=" + (data.response || ""));
+        await refresh();
+      };
+
+      document.getElementById("btnBuild").onclick = async () => {
+        const filename = document.getElementById("filename").value.trim();
+        if (!filename) { log("Нужен filename"); return; }
+        const r = await fetch("/pipeline/build-package", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename})
+        });
+        const data = await r.json();
+        log("Пакет сформирован: sig=" + data.sig_path + " zip=" + data.zip_path);
+        await refresh();
+      };
+
+      document.getElementById("btnEncrypt").onclick = async () => {
+        const filename = document.getElementById("filename").value.trim();
+        if (!filename) { log("Нужен filename"); return; }
+        const r = await fetch("/pipeline/encrypt", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename})
+        });
+        const data = await r.json();
+        document.getElementById("encryptedPath").value = data.encrypted_path;
+        log("Зашифровано: " + data.encrypted_path);
+        await refresh();
+      };
+
+      document.getElementById("btnTicket1").onclick = async () => {
+        const filename = document.getElementById("filename").value.trim();
+        if (!filename) { log("Нужен filename"); return; }
+        const r = await fetch("/tickets/process", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename, ticket_no: 1})
+        });
+        const data = await r.json();
+        log("Ticket1: acceptance_ok=" + data.acceptance_ok + " xml=" + (data.xml_path || ""));
+        await refresh();
+      };
+
+      document.getElementById("btnTicket2").onclick = async () => {
+        const filename = document.getElementById("filename").value.trim();
+        if (!filename) { log("Нужен filename"); return; }
+        const r = await fetch("/tickets/process", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({filename, ticket_no: 2})
+        });
+        const data = await r.json();
+        log("Ticket2: status=" + (data.final_status || "") + " xml=" + (data.xml_path || ""));
+        await refresh();
+      };
+
+      refresh().catch(e => log("Ошибка refresh: " + e));
+    </script>
+  </body>
+</html>
+
